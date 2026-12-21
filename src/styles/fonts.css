@@ -1,0 +1,15 @@
+/* Literata variable font (300–700), latin subset, bundled locally for offline use. */
+@font-face {
+  font-family: 'Literata';
+  src: url('/fonts/literata-normal.woff2') format('woff2-variations');
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Literata';
+  src: url('/fonts/literata-italic.woff2') format('woff2-variations');
+  font-weight: 300 700;
+  font-style: italic;
+  font-display: swap;
+}
