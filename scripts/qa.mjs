@@ -143,6 +143,8 @@ try {
   await new Promise((r) => setTimeout(r, 700))
   const theme = await page.evaluate(() => document.documentElement.dataset.theme)
   ok('Night theme applied', theme === 'night')
+  const barColor = await page.evaluate(() => document.querySelector('meta[name="theme-color"]')?.getAttribute('content'))
+  ok('OS chrome follows theme (status bar / toolbar)', barColor === '#17191d', `theme-color=${barColor}`)
   const repag = await page.evaluate(() => {
     const flow = document.querySelector('.rv-flow')
     return { scrollW: flow.scrollWidth, w: flow.clientWidth, fontSize: getComputedStyle(flow).fontSize }

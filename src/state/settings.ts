@@ -5,7 +5,7 @@ export type ThemeName = 'cream' | 'white' | 'sepia' | 'night'
 export const THEMES: { id: ThemeName; label: string; swatch: string }[] = [
   { id: 'cream', label: 'Classic', swatch: '#f6f1e7' },
   { id: 'white', label: 'Paper', swatch: '#ffffff' },
-  { id: 'sepia', label: 'Sepia', swatch: '#e6d9bd' },
+  { id: 'sepia', label: 'Sepia', swatch: '#e7dcc3' },
   { id: 'night', label: 'Night', swatch: '#17191d' },
 ]
 

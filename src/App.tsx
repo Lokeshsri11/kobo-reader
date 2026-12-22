@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { LibraryPage } from './pages/LibraryPage'
 import { ReaderPage } from './pages/ReaderPage'
-import { useSettings } from './state/settings'
+import { THEMES, useSettings } from './state/settings'
 
 /** Hash routing keeps GitHub Pages (no server rewrites) happy. */
 function parseHash(): { page: 'library' } | { page: 'reader'; bookId: string } {
@@ -23,6 +23,13 @@ export default function App() {
   // apply theme to <html> so sheets + reader share tokens
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme
+    // OS chrome (Android toolbar/status bar, iOS 15+ Safari tab tint) follows
+    // the reading theme — works installed and in-browser on both platforms
+    const theme = THEMES.find((t) => t.id === settings.theme)
+    if (theme) {
+      const metas = document.querySelectorAll('meta[name="theme-color"]')
+      metas.forEach((m) => m.setAttribute('content', theme.swatch))
+    }
   }, [settings.theme])
 
   return route.page === 'reader' ? (
