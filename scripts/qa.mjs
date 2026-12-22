@@ -310,6 +310,42 @@ try {
     !!pos && typeof pos.chapter === 'number' && typeof pos.paraId === 'string' && typeof pos.charOffset === 'number' && typeof pos.page === 'number' && typeof pos.percent === 'number',
     JSON.stringify(pos ?? {}),
   )
+
+  // ---------- 15. landscape: two-page spread + rotation survival ----------
+  await page.click('.book-card')
+  await page.waitForFunction(() => !!document.querySelector('.rv-flow'), { timeout: 15000 })
+  await new Promise((r) => setTimeout(r, 1500))
+  await page.setViewport({ width: 852, height: 393, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
+  await new Promise((r) => setTimeout(r, 1500))
+  const land = await page.evaluate(() => {
+    const flow = document.querySelector('.rv-flow')
+    return {
+      colW: parseFloat(flow.style.columnWidth),
+      clientW: flow.clientWidth,
+      chromeHidden: document.querySelector('.reader').className.includes('no-chrome'),
+      meta: document.querySelector('.rf-meta')?.textContent ?? '',
+    }
+  })
+  const expectedColW = (land.clientW - 52) / 2
+  ok(
+    'Landscape: two-page spread (chrome hidden, columns halved)',
+    land.chromeHidden && Math.abs(land.colW - expectedColW) < 3,
+    `colW=${land.colW}px (expected ~${expectedColW})`,
+  )
+  const spreadMeta = land.meta.split('·')[0]?.trim() ?? ''
+  await page.screenshot({ path: join(SHOTS, '12-landscape-spread.png') })
+  await page.setViewport({ width: 393, height: 852, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
+  await new Promise((r) => setTimeout(r, 1500))
+  const back = await page.evaluate(() => ({
+    colW: parseFloat(document.querySelector('.rv-flow').style.columnWidth),
+    chrome: !document.querySelector('.reader').className.includes('no-chrome'),
+    meta: document.querySelector('.rf-meta')?.textContent ?? '',
+  }))
+  ok(
+    'Rotation back to portrait: single column, chrome restored, position kept',
+    back.chrome && Math.abs(back.colW - 341) < 4 && back.meta.includes('%'),
+    `colW=${back.colW} · ${back.meta.slice(0, 16)} (was spread ${spreadMeta})`,
+  )
 } catch (err) {
   ok('QA script completed without crash', false, String(err).slice(0, 400))
 } finally {

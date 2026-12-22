@@ -113,6 +113,19 @@ export function ReaderPage({ bookId, onExit }: { bookId: string; onExit: () => v
     document.fonts.load('16px Literata').then(() => setLiterataOk(document.fonts.check('16px Literata')))
   }, [])
 
+  // ---------- landscape: hide chrome, show a two-page spread ----------
+  const modeRef = useRef<Mode>(mode)
+  modeRef.current = mode
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth > window.innerHeight && modeRef.current === 'reflow') setChrome(false)
+      else setChrome(true)
+    }
+    window.addEventListener('resize', onResize)
+    onResize()
+    return () => window.removeEventListener('resize', onResize)
+  }, [mode])
+
   // ---------- typography CSS vars ----------
   const fontStack = useMemo(
     () => FONTS.find((f) => f.id === settings.font)?.stack ?? 'Georgia, serif',

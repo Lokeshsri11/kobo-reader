@@ -23,6 +23,9 @@
 .rv-viewport {
   flex: 1; min-height: 0;
   overflow: hidden;
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
   padding: 8px calc(var(--rv-mh, 24px) + var(--safe-left)) 8px calc(var(--rv-mh, 24px) + var(--safe-right));
   position: relative;
   cursor: default;

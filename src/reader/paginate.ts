@@ -5,36 +5,66 @@
  * visible page and whose height equals the viewport height. Pages are simply
  * columns; navigation translates the flow horizontally. Page counts are
  * derived from the real rendered content (scrollWidth), never guessed.
+ *
+ * In landscape (viewport wider than tall) each page turn shows a TWO-PAGE
+ * spread — like a real e-reader. A "page" is then one spread = 2 columns.
  */
 
 export interface PageMetrics {
+  /** width of one text column */
   pageW: number
+  /** gap between columns (equals 2 × horizontal margin) */
   gap: number
+  /** number of pages (spreads in landscape, single pages in portrait) */
   pageCount: number
+  /** columns shown per page turn: 2 in landscape, 1 in portrait */
+  perPage: 1 | 2
 }
 
 export function measurePages(flow: HTMLElement): PageMetrics {
-  const pageW = flow.clientWidth
+  const cw = flow.clientWidth
+  const ch = flow.clientHeight
   const gap = parseFloat(getComputedStyle(flow).columnGap) || 0
+  const spread = cw > ch * 1.15 && cw > 560
+
+  let colW: number
+  if (spread) {
+    // two columns must exactly fill the width: 2·colW + gap = cw
+    colW = (cw - gap) / 2
+    flow.style.columnWidth = `${colW}px`
+    void flow.offsetWidth // force reflow before measuring
+  } else {
+    colW = cw
+    flow.style.columnWidth = `${cw}px`
+    void flow.offsetWidth
+  }
+
   const total = flow.scrollWidth
-  const pageCount = Math.max(1, Math.round((total + gap) / (pageW + gap)))
-  return { pageW, gap, pageCount }
+  const cols = Math.max(1, Math.round((total + gap) / (colW + gap)))
+  const perPage: 1 | 2 = spread ? 2 : 1
+  const pageCount = Math.max(1, Math.ceil(cols / perPage))
+  return { pageW: colW, gap, pageCount, perPage }
 }
 
-/** Which column (page) does this block element start in? */
+/** Which text column does this block element start in? */
 export function columnIndexOf(el: HTMLElement, m: PageMetrics): number {
   return Math.max(0, Math.floor((el.offsetLeft + m.gap / 2 + 1) / (m.pageW + m.gap)))
 }
 
-export function xForPage(page: number, m: PageMetrics): number {
-  return -(page * (m.pageW + m.gap))
+/** Last column shown on the given page (a landscape spread shows two). */
+function endCol(page: number, m: PageMetrics): number {
+  return page * m.perPage + m.perPage - 1
 }
 
-/** Find the page containing an element with the given paragraph id. */
+export function xForPage(page: number, m: PageMetrics): number {
+  return -(page * m.perPage * (m.pageW + m.gap))
+}
+
+/** Find the page (spread) containing an element with the given paragraph id. */
 export function pageForParaId(flow: HTMLElement, paraId: string, m: PageMetrics): number | null {
   const el = flow.querySelector<HTMLElement>(`[data-pid="${CSS.escape(paraId)}"]`)
   if (!el) return null
-  return columnIndexOf(el, m)
+  return Math.floor(columnIndexOf(el, m) / m.perPage)
 }
 
 /** Paragraph anchor visible on the given page (the last block starting on/before it). */
@@ -42,7 +72,7 @@ export function paraIdForPage(flow: HTMLElement, page: number, m: PageMetrics): 
   const blocks = flow.querySelectorAll<HTMLElement>('[data-pid]')
   let best: string | null = null
   for (const b of blocks) {
-    if (columnIndexOf(b, m) <= page) best = b.dataset.pid ?? best
+    if (columnIndexOf(b, m) <= endCol(page, m)) best = b.dataset.pid ?? best
     else break
   }
   return best ?? blocks[0]?.dataset.pid ?? null
@@ -111,7 +141,9 @@ function columnOfOffset(el: Element, offset: number, m: PageMetrics): number | n
 export function firstCharOnPage(el: HTMLElement, page: number, m: PageMetrics): number | null {
   const total = collectTextNodes(el).reduce((n, s) => n + s.node.data.length, 0)
   if (total === 0) return null
-  // binary search: smallest offset whose column >= page
+  const startCol = page * m.perPage
+  const lastCol = endCol(page, m)
+  // binary search: smallest offset whose column >= startCol
   let lo = 0
   let hi = total - 1
   let best: number | null = null
@@ -119,13 +151,15 @@ export function firstCharOnPage(el: HTMLElement, page: number, m: PageMetrics): 
     const mid = Math.floor((lo + hi) / 2)
     const col = columnOfOffset(el, mid, m)
     if (col === null) { lo = mid + 1; continue }
-    if (col >= page) { best = mid; hi = mid - 1 } else { lo = mid + 1 }
+    if (col >= startCol) { best = mid; hi = mid - 1 } else { lo = mid + 1 }
   }
   if (best === null) return null
-  return columnOfOffset(el, best, m) === page ? best : null
+  const col = columnOfOffset(el, best, m)
+  return col !== null && col >= startCol && col <= lastCol ? best : null
 }
 
-/** Which page shows the character at `offset`? */
+/** Which page (spread) shows the character at `offset`? */
 export function pageOfChar(el: HTMLElement, offset: number, m: PageMetrics): number | null {
-  return columnOfOffset(el, offset, m)
+  const col = columnOfOffset(el, offset, m)
+  return col === null ? null : Math.floor(col / m.perPage)
 }
