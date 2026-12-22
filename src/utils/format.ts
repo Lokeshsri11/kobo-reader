@@ -20,3 +20,11 @@ export function formatRelative(ts: number): string {
   if (d < 7) return `${d}d ago`
   return formatDate(ts)
 }
+
+export function formatReadTime(ms: number): string {
+  const min = Math.round(ms / 60000)
+  if (min < 1) return 'just started'
+  const h = Math.floor(min / 60)
+  if (h < 1) return `${min}m read`
+  return `${h}h ${min % 60}m read`
+}

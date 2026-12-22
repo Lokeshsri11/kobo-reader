@@ -33,6 +33,14 @@ export async function saveLastOpened(bookId: string): Promise<void> {
   await db.books.update(bookId, { lastOpenedAt: Date.now() })
 }
 
+/** Accumulate reading time (flushed in ~30 s chunks by the reader). */
+export async function addReadTime(bookId: string, ms: number): Promise<void> {
+  if (ms <= 0) return
+  await db.books.where('id').equals(bookId).modify((b: Book) => {
+    b.totalReadMs = (b.totalReadMs ?? 0) + ms
+  })
+}
+
 export async function addBookmark(bookId: string, bookmark: Bookmark): Promise<void> {
   await db.books.where('id').equals(bookId).modify((b: Book) => {
     b.bookmarks = [...(b.bookmarks || []), bookmark]

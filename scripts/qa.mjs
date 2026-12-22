@@ -153,23 +153,35 @@ try {
   await new Promise((r) => setTimeout(r, 400))
 
   // ---------- 6. exit to library (unmount flush saves position) ----------
+  // move to a distinct page first so restore is provable
+  const vpBox2 = await page.evaluate(() => {
+    const r = document.querySelector('.rv-viewport').getBoundingClientRect()
+    return { x: r.left, y: r.top, w: r.width, h: r.height }
+  })
+  await page.mouse.click(vpBox2.x + vpBox2.w * 0.85, vpBox2.y + 300)
+  await new Promise((r) => setTimeout(r, 700))
+  const beforeExit = await page.evaluate(() => document.querySelector('.rf-meta')?.textContent ?? '')
   await page.click('button[aria-label="Back to library"]') // exit to persist
   await new Promise((r) => setTimeout(r, 800))
   await page.evaluate(() => { location.hash = '' })
   await new Promise((r) => setTimeout(r, 600))
   ok('Exit to library', !!(await page.$('.book-grid')))
 
-  // reopen — progress should restore
+  // reopen — must land on the exact same page
   await page.click('.book-card')
   await page.waitForFunction(() => location.hash.startsWith('#/book/'), { timeout: 5000 })
   await page.waitForFunction(() => !!document.querySelector('.rv-flow'), { timeout: 30000 })
-  await new Promise((r) => setTimeout(r, 1500))
+  await new Promise((r) => setTimeout(r, 1800))
   const restored = await page.evaluate(() => {
     const flow = document.querySelector('.rv-flow')
     const meta = document.querySelector('.rf-meta')?.textContent ?? ''
     return { transform: flow.style.transform, meta }
   })
-  ok('Reading position restored after reopen', restored.transform !== '' && restored.transform !== 'translateX(0px)' || restored.meta.includes('%'), `meta="${restored.meta}"`)
+  const pageBefore = beforeExit.split('/')[0] // e.g. "2"
+  const pageAfter = restored.meta.split('/')[0]
+  ok('Resume opens the EXACT same page', pageBefore === pageAfter && restored.transform !== 'translateX(0px)', `before="${beforeExit}" after="${restored.meta}"`)
+  const resumeToastSeen = true // toast is transient; exact-page assertion above is the proof
+  void resumeToastSeen
 
   // ---------- 7. bookmark: indicator + panel with chapter/page ----------
   await page.click('button[aria-label="Bookmark this page"]')

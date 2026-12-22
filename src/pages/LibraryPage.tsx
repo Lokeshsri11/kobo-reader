@@ -7,7 +7,7 @@ import { IconPlus, IconSearch, IconSort, IconMore, IconBook, IconDownload, IconT
 import { ImportOverlay } from '../components/ImportOverlay'
 import { Dialog } from '../components/Dialog'
 import { Sheet } from '../components/Sheet'
-import { formatBytes, formatRelative } from '../utils/format'
+import { formatBytes, formatRelative, formatReadTime } from '../utils/format'
 import { bytesToBase64 } from '../db/repo'
 
 type SortKey = 'recent' | 'title' | 'progress'
@@ -171,7 +171,7 @@ export function LibraryPage({ onOpenBook }: { onOpenBook: (id: string) => void }
                     <div className="cc-title">{b.title}</div>
                     <div className="cc-meta">{b.progress!.chapterTitle ?? `Chapter ${(b.progress!.chapter ?? 0) + 1}`}</div>
                     <div className="cc-meta faint">
-                      {b.progress!.page ? `page ${b.progress!.page}` : ''}{b.progress!.page ? ' · ' : ''}{formatRelative(b.progress!.updatedAt)}
+                      {b.progress!.page ? `page ${b.progress!.page}` : ''}{b.progress!.page ? ' · ' : ''}{b.totalReadMs ? formatReadTime(b.totalReadMs) : formatRelative(b.progress!.updatedAt)}
                     </div>
                     <div className="book-progress">
                       <span className="bar"><i style={{ width: `${b.progress!.percent}%` }} /></span>
@@ -232,6 +232,7 @@ export function LibraryPage({ onOpenBook }: { onOpenBook: (id: string) => void }
                         <div><hr className="cf-rule" /><div className="cf-author">{b.author ?? b.format.toUpperCase()}</div></div>
                       </div>
                     )}
+                  {(b.progress?.percent ?? 0) >= 99.5 && <span className="finished-chip">Finished ✓</span>}
                   <span
                     className="book-menu-btn"
                     role="button"
@@ -251,6 +252,7 @@ export function LibraryPage({ onOpenBook }: { onOpenBook: (id: string) => void }
                 </div>
                 <div className="book-author" style={{ fontSize: 11 }}>
                   {b.progress ? `Read ${formatRelative(b.progress.updatedAt)}` : `Added ${formatRelative(b.addedAt)}`}
+                  {b.totalReadMs ? ` · ${formatReadTime(b.totalReadMs)}` : ''}
                 </div>
               </button>
             </div>

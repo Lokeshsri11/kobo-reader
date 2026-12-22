@@ -55,6 +55,8 @@ export interface Highlight {
   chapter: number
   paraId: string
   text: string
+  /** yellow | green | pink | blue (older highlights default to yellow) */
+  color?: 'yellow' | 'green' | 'pink' | 'blue'
   createdAt: number
 }
 
@@ -76,6 +78,8 @@ export interface Book {
   /** sizes in bytes */
   originalSize: number
   pageCount: number
+  /** accumulated reading time */
+  totalReadMs?: number
   /** user-authored note about conversion, e.g. "scanned, reflow disabled" */
   notes?: string
 }

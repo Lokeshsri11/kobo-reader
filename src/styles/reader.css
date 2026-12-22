@@ -47,6 +47,18 @@
 }
 .rv-flow p + h1, .rv-flow p + h2 { margin-top: 1.1em; }
 .rv-flow mark { background: var(--mark-bg); color: inherit; border-radius: 2px; padding: 0 1px; }
+.rv-flow mark.hl-green { background: rgba(96, 190, 130, 0.42); }
+.rv-flow mark.hl-pink { background: rgba(238, 130, 152, 0.42); }
+.rv-flow mark.hl-blue { background: rgba(98, 155, 232, 0.42); }
+.rv-flow .para-flash {
+  border-radius: 6px;
+  animation: paraFlash 2.4s ease-out forwards;
+  margin: 0 -8px; padding: 0 8px;
+}
+@keyframes paraFlash {
+  0% { background: var(--mark-bg); }
+  100% { background: transparent; }
+}
 .rv-flow .drop-cap-none {}
 
 /* first paragraph of a chapter gets a subtle treatment */
@@ -77,11 +89,21 @@
   position: fixed; z-index: 40;
   background: var(--bg-elevated); border-radius: 12px; box-shadow: var(--shadow);
   border: 1px solid var(--hairline-soft);
-  padding: 4px 6px; display: flex; align-items: center;
+  padding: 6px 8px; display: flex; align-items: center; gap: 2px;
   animation: toastIn 0.15s ease;
 }
-.hl-pop button { padding: 8px 14px; font-size: 13.5px; font-weight: 600; color: var(--ink); border-radius: 9px; }
-.hl-pop button:active { background: var(--press); }
+.hl-pop .hl-dots { display: flex; gap: 6px; padding: 0 8px; }
+.hl-pop .hl-dot {
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 1.5px solid var(--hairline); flex: none;
+}
+.hl-pop .hl-dot:active { transform: scale(0.9); }
+.hl-pop .hl-apply {
+  padding: 8px 12px; font-size: 13px; font-weight: 600; color: var(--ink); border-radius: 9px;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.hl-pop .hl-apply:active { background: var(--press); }
+.hl-pop .hl-dismiss { padding: 8px 10px; color: var(--ink-faint); font-size: 13px; border-radius: 9px; }
 
 /* ---------- settings sheet controls ---------- */
 .set-group { margin-bottom: 18px; }

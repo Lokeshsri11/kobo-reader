@@ -11,6 +11,14 @@ import { uid } from '../utils/id'
 
 type SheetKind = 'toc' | 'settings' | 'search' | null
 type Mode = 'reflow' | 'pdf'
+type HighlightColor = 'yellow' | 'green' | 'pink' | 'blue'
+
+const HL_COLORS: Record<HighlightColor, string> = {
+  yellow: 'rgba(222, 176, 62, 0.5)',
+  green: 'rgba(96, 190, 130, 0.42)',
+  pink: 'rgba(238, 130, 152, 0.42)',
+  blue: 'rgba(98, 155, 232, 0.42)',
+}
 
 export function ReaderPage({ bookId, onExit }: { bookId: string; onExit: () => void }) {
   const [book, setBook] = useState<Book | null>(null)
@@ -25,6 +33,7 @@ export function ReaderPage({ bookId, onExit }: { bookId: string; onExit: () => v
   const [pdfPage, setPdfPage] = useState(1)
   const [literataOk, setLiterataOk] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
+  const [flashPara, setFlashPara] = useState<string | null>(null)
   const [hlPop, setHlPop] = useState<{ x: number; y: number; text: string; paraId: string } | null>(null)
   const [settings] = useSettings()
 
@@ -32,7 +41,9 @@ export function ReaderPage({ bookId, onExit }: { bookId: string; onExit: () => v
   const flowRef = useRef<HTMLDivElement>(null)
   const metricsRef = useRef<PageMetrics | null>(null)
   const lastPaginatedRef = useRef<{ w: number; h: number } | null>(null)
-  const pendingAnchorRef = useRef<{ paraId: string; charOffset: number } | 'last' | null>(null)
+  const paginatingRef = useRef(false)
+  const repaginateQueuedRef = useRef(false)
+  const pendingAnchorRef = useRef<{ paraId: string; charOffset: number; resume?: boolean } | 'last' | null>(null)
   const pointerRef = useRef<{ x: number; y: number } | null>(null)
   const saveTimer = useRef<number | null>(null)
   const bookRef = useRef<Book | null>(null)
@@ -46,9 +57,11 @@ export function ReaderPage({ bookId, onExit }: { bookId: string; onExit: () => v
   chapterRef.current = chapter
   chaptersRef.current = chapters
 
+  const toastTimer = useRef<number | null>(null)
   const showToast = useCallback((msg: string) => {
     setToast(msg)
-    window.setTimeout(() => setToast(null), 2200)
+    if (toastTimer.current) window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(null), 2200)
   }, [])
 
   // ---------- load ----------
@@ -64,7 +77,7 @@ export function ReaderPage({ bookId, onExit }: { bookId: string; onExit: () => v
       if (b.progress && b.progress.paraId) {
         const clamped = Math.min(b.progress.chapter, Math.max(0, chs.length - 1))
         setChapter(clamped)
-        pendingAnchorRef.current = { paraId: b.progress.paraId, charOffset: b.progress.charOffset ?? 0 }
+        pendingAnchorRef.current = { paraId: b.progress.paraId, charOffset: b.progress.charOffset ?? 0, resume: true }
       }
       repo.saveLastOpened(bookId)
       const f = await repo.getFile(bookId)
@@ -72,6 +85,28 @@ export function ReaderPage({ bookId, onExit }: { bookId: string; onExit: () => v
     })()
     return () => { alive = false }
   }, [bookId])
+
+  // ---------- reading time tracking ----------
+  const readMsRef = useRef(0)
+  useEffect(() => {
+    const flush = () => {
+      const b = bookRef.current
+      const delta = readMsRef.current
+      readMsRef.current = 0
+      if (b && delta > 0) void repo.addReadTime(b.id, delta)
+    }
+    const iv = window.setInterval(() => {
+      if (document.visibilityState === 'visible') readMsRef.current += 1000
+      if (readMsRef.current >= 30000) flush()
+    }, 1000)
+    const onHidden = () => { if (document.visibilityState === 'hidden') flush() }
+    document.addEventListener('visibilitychange', onHidden)
+    return () => {
+      window.clearInterval(iv)
+      document.removeEventListener('visibilitychange', onHidden)
+      flush()
+    }
+  }, [])
 
   // ---------- Literata availability (bundled font loads lazily) ----------
   useEffect(() => {
@@ -96,39 +131,93 @@ export function ReaderPage({ bookId, onExit }: { bookId: string; onExit: () => v
     flow.style.textAlign = settings.align
     flow.style.setProperty('--para-gap', `${settings.paraSpacing}em`)
     // re-apply when chapters load — the flow element mounts with them
-  }, [settings, fontStack, mode, chapter, chapters])
+  }, [settings, fontStack, mode, chapters])
 
   // ---------- pagination (re-runs on chapter, settings, resize) ----------
-  const paginate = useCallback(async () => {
-    const flow = flowRef.current
-    const viewport = viewportRef.current
-    if (!flow || !viewport || !chapters.length) return
-    await document.fonts.ready
-    flow.style.columnWidth = `${flow.clientWidth}px`
-    // force reflow before measuring
-    void flow.offsetWidth
-    const m = measurePages(flow)
-    metricsRef.current = m
-    lastPaginatedRef.current = { w: viewport.clientWidth, h: viewport.clientHeight }
-    setPageCount(m.pageCount)
+  // what the next pagination should do when it has no pending anchor:
+  // 'keep' = preserve position via anchors (resizes, redundant re-runs)
+  const desiredStartRef = useRef<'anchor' | 'zero' | 'last' | 'keep'>('keep')
 
-    let target = 0
-    const pending = pendingAnchorRef.current
-    if (pending === 'last') {
-      target = m.pageCount - 1
-    } else if (pending) {
-      target = pageForParaId(flow, pending.paraId, m) ?? 0
-      if (pending.charOffset > 0) {
-        // refine to the exact page showing that character (paragraph may span pages)
-        const el = flow.querySelector<HTMLElement>(`[data-pid="${CSS.escape(pending.paraId)}"]`)
-        const refined = el ? pageOfChar(el, pending.charOffset, m) : null
-        if (refined !== null && refined >= target) target = refined
+  const paginate = useCallback(async () => {
+    // serialize: a concurrent paginate would consume the pending anchor and
+    // reset the restored page (the resume bug)
+    if (paginatingRef.current) {
+      repaginateQueuedRef.current = true
+      return
+    }
+    paginatingRef.current = true
+    try {
+      const flow = flowRef.current
+      const viewport = viewportRef.current
+      if (!flow || !viewport || !chapters.length) return
+      // make sure the bundled Literata is actually loaded before measuring,
+      // otherwise fresh loads measure with the fallback font and pages shift
+      await Promise.all([
+        document.fonts.load('400 16px Literata'),
+        document.fonts.load('italic 16px Literata'),
+        document.fonts.ready,
+      ])
+      flow.style.columnWidth = `${flow.clientWidth}px`
+      // force reflow before measuring
+      void flow.offsetWidth
+      const m = measurePages(flow)
+      metricsRef.current = m
+      lastPaginatedRef.current = { w: viewport.clientWidth, h: viewport.clientHeight }
+      setPageCount(m.pageCount)
+
+      let target: number
+      let resumeAnchor: string | null = null
+      const pending = pendingAnchorRef.current
+      const desired = desiredStartRef.current
+      desiredStartRef.current = 'keep'
+
+      if (pending === 'last') {
+        target = m.pageCount - 1
+      } else if (pending) {
+        target = pageForParaId(flow, pending.paraId, m) ?? 0
+        if (pending.charOffset > 0) {
+          // refine to the exact page showing that character (paragraph may span pages)
+          const el = flow.querySelector<HTMLElement>(`[data-pid="${CSS.escape(pending.paraId)}"]`)
+          const refined = el ? pageOfChar(el, pending.charOffset, m) : null
+          if (refined !== null && refined >= target) target = refined
+        }
+        if (pending.resume) {
+          resumeAnchor = pending.paraId
+          showToast(`Resumed — page ${target + 1} of ${m.pageCount}`)
+        }
+      } else if (desired === 'zero') {
+        target = 0
+      } else if (desired === 'last') {
+        target = m.pageCount - 1
+      } else {
+        // 'keep' — preserve the current reading position through this re-pagination
+        const pageNum = Math.min(pageRef.current, m.pageCount - 1)
+        const anchorId = paraIdForPage(flow, pageNum, m)
+        target = anchorId ? (pageForParaId(flow, anchorId, m) ?? pageNum) : pageNum
+        if (anchorId) {
+          const el = flow.querySelector<HTMLElement>(`[data-pid="${CSS.escape(anchorId)}"]`)
+          const co = el ? (firstCharOnPage(el, pageNum, m) ?? 0) : 0
+          if (co > 0) {
+            const refined = el ? pageOfChar(el, co, m) : null
+            if (refined !== null && refined >= target) target = refined
+          }
+        }
+      }
+      pendingAnchorRef.current = null
+      if (resumeAnchor) {
+        setFlashPara(resumeAnchor)
+        window.setTimeout(() => setFlashPara(null), 2600)
+      }
+      setPage(Math.min(target, m.pageCount - 1))
+      flow.style.transform = `translateX(${xForPage(Math.min(target, m.pageCount - 1), m)}px)`
+    } finally {
+      paginatingRef.current = false
+      if (repaginateQueuedRef.current) {
+        repaginateQueuedRef.current = false
+        void paginate()
       }
     }
-    pendingAnchorRef.current = null
-    setPage(Math.min(target, m.pageCount - 1))
-    flow.style.transform = `translateX(${xForPage(Math.min(target, m.pageCount - 1), m)}px)`
-  }, [chapters])
+  }, [chapters, showToast])
 
   useEffect(() => {
     let cancelled = false
@@ -148,26 +237,21 @@ export function ReaderPage({ bookId, onExit }: { bookId: string; onExit: () => v
       const last = lastPaginatedRef.current
       // ignore the initial observe + redundant fires — only real size changes repaginate
       if (last && last.w === size.w && last.h === size.h) return
-      if (pendingAnchorRef.current === null) {
-        const flow = flowRef.current
-        if (flow && metricsRef.current) {
-          const pageNum = Math.min(page, metricsRef.current.pageCount - 1)
-          const anchor = paraIdForPage(flow, pageNum, metricsRef.current)
-          if (anchor) {
-            const el = flow.querySelector<HTMLElement>(`[data-pid="${CSS.escape(anchor)}"]`)
-            pendingAnchorRef.current = {
-              paraId: anchor,
-              charOffset: (el && firstCharOnPage(el, pageNum, metricsRef.current)) ?? 0,
-            }
-          }
-        }
-      }
+      // 'keep' mode: paginate() preserves the position through the size change
       paginate()
     })
     ro.observe(viewport)
     return () => ro.disconnect()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paginate, mode, page])
+
+  // typography changes re-flow content but don't resize the viewport, so the
+  // ResizeObserver never fires — repaginate explicitly ('keep' mode preserves
+  // the reading position through the change via content anchors)
+  useEffect(() => {
+    if (mode !== 'reflow' || !chapters.length) return
+    void paginate()
+  }, [settings.fontSize, settings.font, settings.fontWeight, settings.lineHeight, settings.paraSpacing, settings.marginScale, settings.align, mode, chapters.length, paginate])
 
   // apply transform on page change
   useEffect(() => {
@@ -271,6 +355,7 @@ export function ReaderPage({ bookId, onExit }: { bookId: string; onExit: () => v
       if (page < m.pageCount - 1) setPage(page + 1)
       else if (chapter < chapters.length - 1) {
         pendingAnchorRef.current = null
+        desiredStartRef.current = 'zero'
         setChapter(chapter + 1)
         setPage(0)
       } else showToast('End of book')
@@ -375,10 +460,10 @@ export function ReaderPage({ bookId, onExit }: { bookId: string; onExit: () => v
   }, [chapters, chapter, currentAnchor, showToast])
 
   // ---------- highlights ----------
-  const addHighlight = async () => {
+  const addHighlight = async (color: HighlightColor) => {
     const b = bookRef.current
     if (!b || !hlPop) return
-    const hl: Highlight = { id: uid(), chapter, paraId: hlPop.paraId, text: hlPop.text, createdAt: Date.now() }
+    const hl: Highlight = { id: uid(), chapter, paraId: hlPop.paraId, text: hlPop.text, color, createdAt: Date.now() }
     await repo.addHighlight(b.id, hl)
     window.getSelection()?.removeAllRanges()
     setHlPop(null)
@@ -402,7 +487,7 @@ export function ReaderPage({ bookId, onExit }: { bookId: string; onExit: () => v
           const pages = c.paragraphs.map((p) => p.page ?? 0).filter(Boolean)
           if (pages.length && Math.min(...pages) <= pdfPage) target = i
         })
-        if (target !== chapter) { setChapter(target); pendingAnchorRef.current = null }
+        if (target !== chapter) { setChapter(target); pendingAnchorRef.current = null; desiredStartRef.current = 'zero' }
       }
       setMode('reflow')
     }
@@ -410,6 +495,7 @@ export function ReaderPage({ bookId, onExit }: { bookId: string; onExit: () => v
 
   const jumpTo = (chIdx: number, paraId?: string) => {
     pendingAnchorRef.current = paraId ? { paraId, charOffset: 0 } : null
+    desiredStartRef.current = paraId ? 'anchor' : 'zero'
     setChapter(chIdx)
     setPage(0)
     setSheet(null)
@@ -419,10 +505,12 @@ export function ReaderPage({ bookId, onExit }: { bookId: string; onExit: () => v
   // ---------- render helpers ----------
   const chapterTitle = chapters[chapter]?.title ?? ''
   const marksByPara = useMemo(() => {
-    const map = new Map<string, string[]>()
+    const map = new Map<string, { text: string; color: HighlightColor }[]>()
     for (const h of book?.highlights ?? []) {
       if (h.chapter !== chapter) continue
-      map.set(h.paraId, [...(map.get(h.paraId) ?? []), h.text])
+      const list = map.get(h.paraId) ?? []
+      list.push({ text: h.text, color: h.color ?? 'yellow' })
+      map.set(h.paraId, list)
     }
     return map
   }, [book, chapter])
@@ -495,8 +583,15 @@ export function ReaderPage({ bookId, onExit }: { bookId: string; onExit: () => v
                 const Tag = (p.kind === 'h1' ? 'h1' : p.kind === 'h2' ? 'h2' : 'p') as 'h1'
                 const marks = marksByPara.get(p.id) ?? []
                 return (
-                  <Tag key={p.id} data-pid={p.id} data-first={i === 0 ? 'true' : undefined} style={p.kind === 'p' ? { marginBottom: 'var(--para-gap)' } : undefined}>
+                  <Tag
+                    key={p.id}
+                    data-pid={p.id}
+                    data-first={i === 0 ? 'true' : undefined}
+                    className={p.id === flashPara ? 'para-flash' : undefined}
+                    style={p.kind === 'p' ? { marginBottom: 'var(--para-gap)' } : undefined}
+                  >
                     {marks.length ? renderWithMarks(p.text, marks) : p.text}
+
                   </Tag>
                 )
               })}
@@ -505,8 +600,21 @@ export function ReaderPage({ bookId, onExit }: { bookId: string; onExit: () => v
 
           {hlPop && (
             <div className="hl-pop" style={{ left: hlPop.x, top: hlPop.y }}>
-              <button onClick={addHighlight}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><IconHighlight size={15} /> Highlight</span></button>
-              <button onClick={() => { window.getSelection()?.removeAllRanges(); setHlPop(null) }} style={{ color: 'var(--ink-faint)' }}>✕</button>
+              <span className="hl-dots">
+                {(['yellow', 'green', 'pink', 'blue'] as const).map((c) => (
+                  <button
+                    key={c}
+                    className="hl-dot"
+                    style={{ background: HL_COLORS[c] }}
+                    aria-label={`Highlight ${c}`}
+                    onClick={() => addHighlight(c)}
+                  />
+                ))}
+              </span>
+              <button className="hl-apply" onClick={() => addHighlight('yellow')}>
+                <IconHighlight size={14} /> Highlight
+              </button>
+              <button className="hl-dismiss" onClick={() => { window.getSelection()?.removeAllRanges(); setHlPop(null) }}>✕</button>
             </div>
           )}
         </>
@@ -565,23 +673,25 @@ export function ReaderPage({ bookId, onExit }: { bookId: string; onExit: () => v
   }
 }
 
-/** Wrap highlight strings in <mark> at their first occurrence. */
-function renderWithMarks(text: string, marks: string[]): React.ReactNode {
-  let segments: { text: string; mark: boolean }[] = [{ text, mark: false }]
+/** Wrap highlight strings in colored <mark> at their first occurrence. */
+function renderWithMarks(text: string, marks: { text: string; color: HighlightColor }[]): React.ReactNode {
+  let segments: { text: string; color: HighlightColor | null }[] = [{ text, color: null }]
   for (const m of marks) {
     const next: typeof segments = []
     for (const seg of segments) {
-      if (seg.mark || !seg.text.includes(m)) { next.push(seg); continue }
-      const i = seg.text.indexOf(m)
+      if (seg.color || !seg.text.includes(m.text)) { next.push(seg); continue }
+      const i = seg.text.indexOf(m.text)
       next.push(
-        { text: seg.text.slice(0, i), mark: false },
-        { text: m, mark: true },
-        { text: seg.text.slice(i + m.length), mark: false },
+        { text: seg.text.slice(0, i), color: null },
+        { text: m.text, color: m.color },
+        { text: seg.text.slice(i + m.text.length), color: null },
       )
     }
     segments = next
   }
-  return segments.map((s, i) => (s.mark ? <mark key={i}>{s.text}</mark> : <span key={i}>{s.text}</span>))
+  return segments.map((s, i) =>
+    s.color ? <mark key={i} className={`hl-${s.color}`}>{s.text}</mark> : <span key={i}>{s.text}</span>,
+  )
 }
 
 // keep settings import used (theme re-render trigger)
