@@ -48,6 +48,32 @@
   --shadow: 0 1px 3px rgba(59, 47, 35, 0.12), 0 8px 28px rgba(59, 47, 35, 0.1);
 }
 
+[data-theme='sage'] {
+  --bg: #dfe4d2;
+  --bg-elevated: #e9edde;
+  --ink: #272c21;
+  --ink-secondary: #5c6350;
+  --ink-faint: #8a9079;
+  --hairline: rgba(39, 44, 33, 0.16);
+  --hairline-soft: rgba(39, 44, 33, 0.09);
+  --press: rgba(39, 44, 33, 0.07);
+  --mark-bg: rgba(170, 135, 55, 0.4);
+  --shadow: 0 1px 3px rgba(39, 44, 33, 0.1), 0 8px 28px rgba(39, 44, 33, 0.08);
+}
+
+[data-theme='gray'] {
+  --bg: #e9e9e9;
+  --bg-elevated: #f3f3f3;
+  --ink: #20242a;
+  --ink-secondary: #5f646b;
+  --ink-faint: #969aa1;
+  --hairline: rgba(32, 36, 42, 0.15);
+  --hairline-soft: rgba(32, 36, 42, 0.08);
+  --press: rgba(32, 36, 42, 0.06);
+  --mark-bg: rgba(216, 174, 82, 0.38);
+  --shadow: 0 1px 3px rgba(32, 36, 42, 0.08), 0 8px 28px rgba(32, 36, 42, 0.06);
+}
+
 [data-theme='night'] {
   --bg: #17191d;
   --bg-elevated: #1f2227;
@@ -59,4 +85,17 @@
   --press: rgba(201, 196, 188, 0.09);
   --mark-bg: rgba(174, 141, 74, 0.45);
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.5), 0 8px 28px rgba(0, 0, 0, 0.4);
+}
+
+[data-theme='black'] {
+  --bg: #000000;
+  --bg-elevated: #161616;
+  --ink: #c8c8c8;
+  --ink-secondary: #8b8b8b;
+  --ink-faint: #5d5d5d;
+  --hairline: rgba(255, 255, 255, 0.16);
+  --hairline-soft: rgba(255, 255, 255, 0.09);
+  --press: rgba(255, 255, 255, 0.08);
+  --mark-bg: rgba(174, 141, 74, 0.45);
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.6), 0 8px 28px rgba(0, 0, 0, 0.5);
 }

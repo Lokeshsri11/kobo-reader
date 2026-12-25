@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { pdfjsLib, STANDARD_FONTS_URL } from '../pdf/extract'
+import { DARK_THEMES, useSettings } from '../state/settings'
 import { IconChevronLeft, IconChevronRight } from './Icons'
 
 interface PdfViewProps {
@@ -13,6 +14,8 @@ interface PdfViewProps {
  * simple — this is the fallback when reflow quality is poor.
  */
 export function PdfView({ blob, initialPage, onNavigate }: PdfViewProps) {
+  const [settings] = useSettings()
+  const darkInvert = settings.invertPdf && DARK_THEMES.includes(settings.theme)
   const taskRef = useRef<ReturnType<typeof pdfjsLib.getDocument> | null>(null)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const docRef = useRef<any>(null)
@@ -79,7 +82,7 @@ export function PdfView({ blob, initialPage, onNavigate }: PdfViewProps) {
     <div className="pdf-view">
       <div className="pdf-scroll">
         {total === 0 && <div className="reader-loading">Opening PDF…</div>}
-        <canvas ref={canvasRef} style={{ opacity: rendering ? 0.55 : 1, transition: 'opacity .15s' }} />
+        <canvas ref={canvasRef} className={darkInvert ? 'pdf-invert' : undefined} style={{ opacity: rendering ? 0.55 : 1, transition: 'opacity .15s' }} />
       </div>
       <div className="pdf-bar">
         <button className="icon-btn" onClick={() => go(page - 1)} disabled={page <= 1} aria-label="Previous page">

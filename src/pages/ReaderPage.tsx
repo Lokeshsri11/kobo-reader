@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Book, Chapter, Highlight } from '../types'
 import * as repo from '../db/repo'
-import { getSettings, useSettings, FONTS } from '../state/settings'
+import { useSettings, FONTS } from '../state/settings'
 import { measurePages, paraIdForPage, pageForParaId, xForPage, firstCharOnPage, pageOfChar, type PageMetrics } from '../reader/paginate'
 import { IconBack, IconBookmark, IconToc, IconSearch, IconTypography, IconPdf, IconBook, IconHighlight, IconAlert } from '../components/Icons'
 import { SettingsSheet } from '../components/SettingsSheet'
@@ -675,6 +675,7 @@ export function ReaderPage({ bookId, onExit }: { bookId: string; onExit: () => v
       )}
 
       {toast && <div className="toast">{toast}</div>}
+      {settings.brightness < 1 && <div className="dimmer" style={{ opacity: 1 - settings.brightness }} />}
     </div>
   )
 
@@ -706,6 +707,3 @@ function renderWithMarks(text: string, marks: { text: string; color: HighlightCo
     s.color ? <mark key={i} className={`hl-${s.color}`}>{s.text}</mark> : <span key={i}>{s.text}</span>,
   )
 }
-
-// keep settings import used (theme re-render trigger)
-void getSettings

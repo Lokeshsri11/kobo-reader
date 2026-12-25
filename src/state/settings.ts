@@ -1,13 +1,19 @@
 import { useSyncExternalStore } from 'react'
 
-export type ThemeName = 'cream' | 'white' | 'sepia' | 'night'
+export type ThemeName = 'cream' | 'white' | 'sepia' | 'sage' | 'gray' | 'night' | 'black'
 
 export const THEMES: { id: ThemeName; label: string; swatch: string }[] = [
   { id: 'cream', label: 'Classic', swatch: '#f6f1e7' },
   { id: 'white', label: 'Paper', swatch: '#ffffff' },
   { id: 'sepia', label: 'Sepia', swatch: '#e7dcc3' },
+  { id: 'sage', label: 'Sage', swatch: '#dfe4d2' },
+  { id: 'gray', label: 'Gray', swatch: '#e9e9e9' },
   { id: 'night', label: 'Night', swatch: '#17191d' },
+  { id: 'black', label: 'Black', swatch: '#000000' },
 ]
+
+/** themes where original-PDF pages get inverted (white page → dark) */
+export const DARK_THEMES: ThemeName[] = ['night', 'black']
 
 export interface FontOption {
   id: string
@@ -33,6 +39,8 @@ export interface ReaderSettings {
   paraSpacing: number // em between paragraphs 0.4 – 1.6
   marginScale: number // 0.5 – 2 multiplies base margin
   align: 'left' | 'justify'
+  brightness: number // 0.55 – 1, extra dim overlay (1 = off)
+  invertPdf: boolean // invert original pages in dark themes
 }
 
 export const DEFAULT_SETTINGS: ReaderSettings = {
@@ -44,6 +52,8 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   paraSpacing: 0.9,
   marginScale: 1,
   align: 'left',
+  brightness: 1,
+  invertPdf: true,
 }
 
 const KEY = 'kobo.settings.v1'

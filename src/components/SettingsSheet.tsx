@@ -1,5 +1,5 @@
 import { Sheet } from './Sheet'
-import { FONTS, THEMES, useSettings, type ReaderSettings } from '../state/settings'
+import { FONTS, THEMES, resetSettings, useSettings, type ReaderSettings } from '../state/settings'
 
 interface Props {
   onClose: () => void
@@ -22,6 +22,13 @@ export function SettingsSheet({ onClose, literataAvailable }: Props) {
     <Sheet title="Reading settings" onClose={onClose}>
       <div style={{ paddingBottom: 4 }}>
         <ThemeGroup s={s} update={update} />
+        <SliderGroup
+          label="Brightness"
+          min={0.55} max={1} step={0.05}
+          value={s.brightness}
+          onChange={(v) => update({ brightness: v })}
+          format={(v) => (v === 1 ? 'system' : `${Math.round(v * 100)}% dimmed`)}
+        />
         <FontGroup fonts={fonts} s={s} update={update} />
         <SizeGroup s={s} update={update} />
         <WeightGroup s={s} update={update} />
@@ -47,6 +54,8 @@ export function SettingsSheet({ onClose, literataAvailable }: Props) {
           format={(v) => (v === 1 ? 'normal' : v < 1 ? 'narrow' : v < 1.5 ? 'wide' : 'very wide')}
         />
         <AlignGroup s={s} update={update} />
+        <InvertPdfGroup s={s} update={update} />
+        <button className="reset-btn" onClick={resetSettings}>Reset all to defaults</button>
         <p style={{ fontSize: 11.5, color: 'var(--ink-faint)', textAlign: 'center', margin: '6px 0 0' }}>
           Pages re-paginate automatically when typography changes.
         </p>
@@ -167,6 +176,18 @@ function AlignGroup({ s, update }: { s: ReaderSettings; update: (p: Partial<Read
       <div className="seg-row">
         <button className={s.align === 'left' ? 'selected' : ''} onClick={() => update({ align: 'left' })}>Left</button>
         <button className={s.align === 'justify' ? 'selected' : ''} onClick={() => update({ align: 'justify' })}>Justified</button>
+      </div>
+    </div>
+  )
+}
+
+function InvertPdfGroup({ s, update }: { s: ReaderSettings; update: (p: Partial<ReaderSettings>) => void }) {
+  return (
+    <div className="set-group">
+      <p className="set-label">Original PDF in dark themes</p>
+      <div className="seg-row">
+        <button className={s.invertPdf ? 'selected' : ''} onClick={() => update({ invertPdf: true })}>Invert pages</button>
+        <button className={!s.invertPdf ? 'selected' : ''} onClick={() => update({ invertPdf: false })}>Keep white</button>
       </div>
     </div>
   )
