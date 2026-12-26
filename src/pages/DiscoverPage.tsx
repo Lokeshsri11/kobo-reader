@@ -4,7 +4,7 @@ import { importEpubFile } from '../epub/importer'
 import { importPdfFile } from '../pdf/importer'
 import type { DiscoverBook } from '../discover/types'
 import { DEFAULT_FILTERS, searchDiscover, type DiscoverFilters } from '../discover/search'
-import { downloadBook, fetchCoverDataUrl, pickFormat, resolveFormatUrl, slugify } from '../discover/fetchBook'
+import { downloadBook, fetchCoverDataUrl, resolveFormatUrl, slugify } from '../discover/fetchBook'
 import { IconAlert, IconBack, IconBook, IconDownload, IconExternal, IconSearch } from '../components/Icons'
 
 type AddState = 'building' | 'downloading-unk' | 'importing' | 'done' | 'error' | number
@@ -89,18 +89,34 @@ export function DiscoverPage({ onBack, onOpenBook }: { onBack: () => void; onOpe
   }, [query, filters, runSearch])
 
   const addBook = useCallback(async (book: DiscoverBook) => {
-    const format = pickFormat(book) // EPUB preferred over PDF
-    if (!format || adding[book.key] !== undefined) return
+    if (adding[book.key] !== undefined) return
+    // EPUB first, then PDF; an advertised format that fails to resolve
+    // falls through to the next one
+    const candidates = [...book.formats.filter((f) => f.kind === 'epub'), ...book.formats.filter((f) => f.kind === 'pdf')]
+    if (!candidates.length) return
     setAdding((s) => ({ ...s, [book.key]: 'downloading-unk' }))
     try {
-      let blob: Blob
-      if (format.build) {
+      let blob: Blob | null = null
+      let format = candidates[0]
+      const buildable = candidates.find((f) => f.build)
+      if (buildable) {
         // e.g. Wikisource: synthesize the EPUB client-side from the API
+        format = buildable
         setAdding((s) => ({ ...s, [book.key]: 'building' }))
-        blob = await format.build()
+        blob = await format.build!()
       } else {
-        const url = await resolveFormatUrl(format)
-        blob = await downloadBook(url, (pct) => setAdding((s) => ({ ...s, [book.key]: pct })))
+        let lastErr: unknown = null
+        for (const f of candidates) {
+          try {
+            const url = await resolveFormatUrl(f)
+            blob = await downloadBook(url, (pct) => setAdding((s) => ({ ...s, [book.key]: pct })))
+            format = f
+            break
+          } catch (err) {
+            lastErr = err
+          }
+        }
+        if (!blob) throw lastErr ?? new Error('Download failed')
       }
       const file = new File([blob], `${slugify(book.title)}.${format.kind}`, {
         type: format.kind === 'epub' ? 'application/epub+zip' : 'application/pdf',
@@ -271,8 +287,8 @@ function DiscoverCard({ book, state, onAdd, onRead }: {
         {book.description && <div className="dc-desc">{book.description}</div>}
         <div className="dc-badges">
           <span className="dc-badge">{book.sources.map((s) => s.label).join(' · ')}</span>
-          {book.formats.map((f) => (
-            <span key={f.kind} className="dc-badge dc-badge-format">{f.kind.toUpperCase()}</span>
+          {[...new Set(book.formats.map((f) => f.kind))].map((kind) => (
+            <span key={kind} className="dc-badge dc-badge-format">{kind.toUpperCase()}</span>
           ))}
           {downloadable
             ? <span className="dc-badge dc-badge-free">Free download</span>

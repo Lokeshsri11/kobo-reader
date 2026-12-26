@@ -18,8 +18,9 @@
  *     the parsed HTML (see epubBuilder.ts).
  */
 
-import type { DiscoverBook, SourceResult } from './types'
+import type { DiscoverBook, DiscoverFormat, SourceResult } from './types'
 import { buildWikisourceEpub } from './epubBuilder'
+import { hasProxy } from './proxy'
 
 const jsonHeaders = { Accept: 'application/json' }
 
@@ -113,8 +114,13 @@ export async function searchGutenberg(query: string, page: number, signal?: Abor
   const data = await getJson(url, signal) as { results?: GutendexBook[]; next?: string | null }
   const books: DiscoverBook[] = []
   for (const b of data.results ?? []) {
-    // NOTE: gutenberg.org files send no CORS headers, so downloads are not
-    // possible from a static site — the card links to the book's page instead.
+    // gutenberg.org files send no CORS headers — without the download proxy
+    // the card can only link to the book's page
+    const formats: DiscoverFormat[] = []
+    if (hasProxy()) {
+      if (b.formats['application/epub+zip']) formats.push({ kind: 'epub', url: b.formats['application/epub+zip'] })
+      if (b.formats['application/pdf']) formats.push({ kind: 'pdf', url: b.formats['application/pdf'] })
+    }
     const authors = (b.authors ?? []).map((a) => naturalName(a.name)).filter(Boolean)
     books.push({
       key: makeKey(b.title, authors),
@@ -123,7 +129,7 @@ export async function searchGutenberg(query: string, page: number, signal?: Abor
       authors,
       description: null,
       coverUrl: b.formats['image/jpeg'] ?? null,
-      formats: [],
+      formats,
       borrowUrl: `https://www.gutenberg.org/ebooks/${b.id}`,
       license: b.copyright === false ? 'Public domain' : null,
     })
@@ -139,6 +145,7 @@ interface OlDoc {
   author_name?: string[]
   first_sentence?: string | string[] | { value?: string }
   cover_i?: number
+  ia?: string[]
   ebook_access?: string
   public_scan_b?: boolean
 }
@@ -152,8 +159,17 @@ export async function searchOpenLibrary(query: string, page: number, signal?: Ab
     if (!d.key || !d.title) continue
     const fs = d.first_sentence
     const sentence = Array.isArray(fs) ? fs[0] : typeof fs === 'object' && fs ? fs.value ?? null : fs ?? null
+    const ia = d.ia?.find((id) => !id.endsWith('_0')) ?? d.ia?.[0]
+    const isPublic = d.ebook_access === 'public' || d.public_scan_b === true
     const borrowUrl = d.ebook_access && d.ebook_access !== 'no_ebook' ? `https://openlibrary.org${d.key}` : null
-    if (!borrowUrl) continue
+    // public scans live on archive.org/download which is CORS-blocked —
+    // offer files only when the download proxy is configured
+    const formats: DiscoverFormat[] = []
+    if (isPublic && ia && hasProxy()) {
+      formats.push({ kind: 'epub', url: `https://archive.org/download/${ia}/${ia}.epub` })
+      formats.push({ kind: 'pdf', url: `https://archive.org/download/${ia}/${ia}.pdf` })
+    }
+    if (!formats.length && !borrowUrl) continue
     const authors = d.author_name ?? []
     books.push({
       key: makeKey(d.title, authors),
@@ -202,6 +218,13 @@ export async function searchArchive(query: string, page: number, signal?: AbortS
     const authors = (Array.isArray(d.creator) ? d.creator : d.creator ? [d.creator] : []).slice(0, 4)
     const description = Array.isArray(d.description) ? d.description[0] : d.description
     const publicDomain = !!d.licenseurl && IA_PUBLIC_DOMAIN.test(d.licenseurl)
+    const formats: DiscoverFormat[] =
+      publicDomain && hasProxy()
+        ? [
+            { kind: 'epub', url: `ia:${d.identifier}` },
+            { kind: 'pdf', url: `ia:${d.identifier}` },
+          ]
+        : []
     books.push({
       key: makeKey(title, authors),
       sources: [{ id: 'archive', label: 'Internet Archive' }],
@@ -209,11 +232,36 @@ export async function searchArchive(query: string, page: number, signal?: AbortS
       authors,
       description: truncate(stripHtml(description ?? ''), 280),
       coverUrl: `https://archive.org/services/img/${d.identifier}`,
-      formats: [], // /download/ is CORS-blocked — the details page is the legitimate path
+      formats,
       borrowUrl: `https://archive.org/details/${d.identifier}`,
       license: publicDomain ? 'Public domain / CC (Internet Archive)' : null,
     })
   }
   const numFound = data.response?.numFound ?? 0
   return { books, hasMore: page * 20 < numFound }
+}
+
+/** Resolve an `ia:<identifier>` format URL to a real file URL via the metadata API (cached). */
+const iaFileCache = new Map<string, Promise<string | null>>()
+
+export function resolveArchiveFile(identifier: string, kind: 'epub' | 'pdf', signal?: AbortSignal): Promise<string | null> {
+  const cacheKey = `${identifier}|${kind}`
+  let hit = iaFileCache.get(cacheKey)
+  if (!hit) {
+    hit = (async () => {
+      const meta = (await getJson(`https://archive.org/metadata/${encodeURIComponent(identifier)}`, signal)) as {
+        files?: { name: string; size?: string; private?: boolean }[]
+      }
+      const candidates = (meta.files ?? []).filter(
+        (f) => f.name.toLowerCase().endsWith(`.${kind}`) && !f.private,
+      )
+      if (!candidates.length) return null
+      const exact = candidates.find((f) => f.name === `${identifier}.${kind}`)
+      const pick = exact ?? [...candidates].sort((a, b) => Number(a.size ?? 0) - Number(b.size ?? 0))[0]
+      return `https://archive.org/download/${identifier}/${encodeURIComponent(pick.name)}`
+    })()
+    iaFileCache.set(cacheKey, hit)
+    hit.catch(() => iaFileCache.delete(cacheKey))
+  }
+  return hit
 }

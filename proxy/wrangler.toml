@@ -1,0 +1,6 @@
+name = "kobo-reader-downloads"
+main = "worker.js"
+compatibility_date = "2024-09-25"
+
+# Free tier covers 100k requests/day — one book download = one request.
+# Deploy:  npx wrangler login && npx wrangler deploy

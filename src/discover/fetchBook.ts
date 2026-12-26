@@ -1,5 +1,7 @@
 /** Download helpers for Discover: prefer EPUB, resolve lazy URLs, track progress. */
 import type { DiscoverBook, DiscoverFormat } from './types'
+import { resolveArchiveFile } from './sources'
+import { viaProxy } from './proxy'
 
 /** EPUB is always preferred over PDF when both are available. */
 export function pickFormat(book: DiscoverBook): DiscoverFormat | null {
@@ -7,6 +9,11 @@ export function pickFormat(book: DiscoverBook): DiscoverFormat | null {
 }
 
 export async function resolveFormatUrl(format: DiscoverFormat): Promise<string> {
+  if (format.url.startsWith('ia:')) {
+    const resolved = await resolveArchiveFile(format.url.slice(3), format.kind)
+    if (!resolved) throw new Error('No downloadable file found for this book.')
+    return resolved
+  }
   return format.url
 }
 
@@ -16,7 +23,7 @@ export async function downloadBook(
   onProgress: (pct: number) => void,
   signal?: AbortSignal,
 ): Promise<Blob> {
-  const res = await fetch(url, { signal })
+  const res = await fetch(viaProxy(url), { signal })
   if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`)
   const total = Number(res.headers.get('content-length') ?? 0)
   if (!res.body || !total) {
