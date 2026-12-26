@@ -9,6 +9,19 @@ import { IconAlert, IconBack, IconBook, IconDownload, IconExternal, IconSearch }
 
 type AddState = 'building' | 'downloading-unk' | 'importing' | 'done' | 'error' | number
 
+const SUGGESTIONS = [
+  'Pride and Prejudice',
+  'Sherlock Holmes',
+  'Frankenstein',
+  'Dracula',
+  'Jane Eyre',
+  'The Time Machine',
+  'Moby-Dick',
+  'Alice in Wonderland',
+  'The Odyssey',
+  'Charles Dickens',
+]
+
 export function DiscoverPage({ onBack, onOpenBook }: { onBack: () => void; onOpenBook: (id: string) => void }) {
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState<DiscoverFilters>(DEFAULT_FILTERS)
@@ -58,11 +71,22 @@ export function DiscoverPage({ onBack, onOpenBook }: { onBack: () => void; onOpe
     }
   }, [query, filters])
 
-  // debounced search on query/filter change
+  // debounced search on query/filter change; empty query = suggestion screen, no network
   useEffect(() => {
+    if (!query.trim()) {
+      reqIdRef.current++
+      abortRef.current?.abort()
+      setBooks([])
+      setErrors([])
+      setAllFailed(false)
+      setHasMore(false)
+      setLoading(false)
+      setLoadingMore(false)
+      return
+    }
     const t = window.setTimeout(() => { void runSearch(1, true) }, 350)
     return () => window.clearTimeout(t)
-  }, [runSearch])
+  }, [query, filters, runSearch])
 
   const addBook = useCallback(async (book: DiscoverBook) => {
     const format = pickFormat(book) // EPUB preferred over PDF
@@ -166,10 +190,22 @@ export function DiscoverPage({ onBack, onOpenBook }: { onBack: () => void; onOpe
           </div>
         )}
 
+        {!loading && !query.trim() && (
+          <div className="empty-state">
+            <h2>Find your next book</h2>
+            <p>Search millions of free, public-domain books — or start with a classic:</p>
+            <div className="dc-suggestions">
+              {SUGGESTIONS.map((s) => (
+                <button key={s} className="dc-suggestion" onClick={() => setQuery(s)}>{s}</button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {!loading && allFailed && (
           <div className="empty-state">
-            <h2>{query.trim() ? 'Can’t reach any catalog' : 'Couldn’t load highlights'}</h2>
-            <p>{query.trim() ? 'Check your internet connection and try again.' : 'Search for a title or author to browse the catalogs.'}</p>
+            <h2>Can’t reach any catalog</h2>
+            <p>Check your internet connection and try again.</p>
           </div>
         )}
 
