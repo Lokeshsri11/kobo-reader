@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { LibraryPage } from './pages/LibraryPage'
 import { ReaderPage } from './pages/ReaderPage'
+import { DiscoverPage } from './pages/DiscoverPage'
 import { THEMES, useSettings } from './state/settings'
 
 /** Hash routing keeps GitHub Pages (no server rewrites) happy. */
-function parseHash(): { page: 'library' } | { page: 'reader'; bookId: string } {
+function parseHash(): { page: 'library' } | { page: 'reader'; bookId: string } | { page: 'discover' } {
   const h = window.location.hash.replace(/^#\/?/, '')
+  if (h === 'discover') return { page: 'discover' }
   const m = h.match(/^book\/([\w-]+)$/)
   return m ? { page: 'reader', bookId: m[1] } : { page: 'library' }
 }
@@ -32,9 +34,21 @@ export default function App() {
     }
   }, [settings.theme])
 
-  return route.page === 'reader' ? (
-    <ReaderPage key={route.bookId} bookId={route.bookId} onExit={() => { window.location.hash = '' }} />
-  ) : (
-    <LibraryPage onOpenBook={(id) => { window.location.hash = `#/book/${id}` }} />
+  if (route.page === 'reader') {
+    return <ReaderPage key={route.bookId} bookId={route.bookId} onExit={() => { window.location.hash = '' }} />
+  }
+  if (route.page === 'discover') {
+    return (
+      <DiscoverPage
+        onBack={() => { window.location.hash = '' }}
+        onOpenBook={(id) => { window.location.hash = `#/book/${id}` }}
+      />
+    )
+  }
+  return (
+    <LibraryPage
+      onOpenBook={(id) => { window.location.hash = `#/book/${id}` }}
+      onOpenDiscover={() => { window.location.hash = '#/discover' }}
+    />
   )
 }

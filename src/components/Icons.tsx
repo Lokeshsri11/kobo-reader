@@ -72,3 +72,9 @@ export const IconSort = (p: IconProps) => (
 export const IconHighlight = (p: IconProps) => (
   <svg {...S(p)}><path d="M9 15l-4 4" /><path d="M12.5 3.5l8 8L11 21H5v-6l7.5-11.5z" opacity="0" /><path d="M6 16.5L15.5 7a2.1 2.1 0 0 1 3 3L9 20H6v-3.5z" /></svg>
 )
+export const IconDiscover = (p: IconProps) => (
+  <svg {...S(p)}><circle cx="12" cy="12" r="9" /><path d="M15.8 8.2l-2.1 5.3-5.5 2.3 2.1-5.3z" /></svg>
+)
+export const IconExternal = (p: IconProps) => (
+  <svg {...S(p)}><path d="M14 4h6v6" /><path d="M20 4L9.5 14.5" /><path d="M19 13.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5.5" /></svg>
+)

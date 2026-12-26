@@ -348,6 +348,39 @@ try {
     back.chrome && Math.abs(back.colW - 341) < 4 && back.meta.includes('%'),
     `colW=${back.colW} · ${back.meta.slice(0, 16)} (was spread ${spreadMeta})`,
   )
+
+  // ---------- 16. discover: search, badges, add-to-library ----------
+  await page.goto(BASE + '/#/discover', { waitUntil: 'networkidle0' })
+  ok('Discover page loads', !!(await page.$('.discover-search input')))
+  await page.type('.discover-search input', 'dickens', { delay: 25 })
+  await page.waitForSelector('.dc-card:not(.dc-skeleton)', { timeout: 45000 })
+  const dcCards = await page.$$('.dc-card')
+  ok('Discover search returns results', dcCards.length > 0, `${dcCards.length} cards`)
+  const badgeText = await page.$$eval('.dc-card .dc-badges', (els) => els.map((e) => e.textContent).join(' | '))
+  ok('Results show access badges (Free download / Read online)', /Free download|Read online/.test(badgeText))
+  ok('Results show source attribution', /Wikisource|Gutenberg|Open Library|Archive/.test(badgeText))
+  await page.screenshot({ path: join(SHOTS, '13-discover-search.png') })
+  const hasFree = await page.evaluate(() =>
+    [...document.querySelectorAll('.dc-card')].some((c) => c.querySelector('.dc-badge-free')),
+  )
+  if (hasFree) {
+    await page.evaluate(() => {
+      const card = [...document.querySelectorAll('.dc-card')].find((c) => c.querySelector('.dc-badge-free'))
+      card.querySelector('.dc-add')?.click()
+    })
+    await page.waitForFunction(() => document.body.innerText.includes('Read now'), { timeout: 180000 })
+    ok('Discover book downloaded, imported & readable', true)
+    await page.evaluate(() => {
+      const btn = [...document.querySelectorAll('.dc-add')].find((b) => b.textContent.includes('Read now'))
+      btn?.click()
+    })
+    await page.waitForFunction(() => !!document.querySelector('.rv-flow'), { timeout: 15000 })
+    const discoveredTitle = await page.$eval('.rh-title', (el) => el.textContent.trim())
+    ok('Discovered book opens in the existing reader', discoveredTitle.length > 3, discoveredTitle)
+    await page.screenshot({ path: join(SHOTS, '14-discover-reading.png') })
+  } else {
+    console.log('  [discover] no downloadable book in results — skipping add-to-library check')
+  }
 } catch (err) {
   ok('QA script completed without crash', false, String(err).slice(0, 400))
 } finally {

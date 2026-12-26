@@ -3,7 +3,7 @@ import type { Book } from '../types'
 import * as repo from '../db/repo'
 import { importPdfFile } from '../pdf/importer'
 import { importEpubFile } from '../epub/importer'
-import { IconPlus, IconSearch, IconSort, IconMore, IconBook, IconDownload, IconTrash, IconEdit, IconUpload, IconPdf } from '../components/Icons'
+import { IconPlus, IconSearch, IconSort, IconMore, IconBook, IconDownload, IconTrash, IconEdit, IconUpload, IconPdf, IconDiscover } from '../components/Icons'
 import { ImportOverlay } from '../components/ImportOverlay'
 import { Dialog } from '../components/Dialog'
 import { Sheet } from '../components/Sheet'
@@ -12,7 +12,7 @@ import { bytesToBase64 } from '../db/repo'
 
 type SortKey = 'recent' | 'title' | 'progress'
 
-export function LibraryPage({ onOpenBook }: { onOpenBook: (id: string) => void }) {
+export function LibraryPage({ onOpenBook, onOpenDiscover }: { onOpenBook: (id: string) => void; onOpenDiscover: () => void }) {
   const [books, setBooks] = useState<Book[] | null>(null)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SortKey>('recent')
@@ -148,6 +148,9 @@ export function LibraryPage({ onOpenBook }: { onOpenBook: (id: string) => void }
       >
         <div className="library-head">
           <h1 className="wordmark">kobo<span>.</span></h1>
+          <button className="icon-btn discover-btn" onClick={onOpenDiscover} aria-label="Discover free books">
+            <IconDiscover size={21} />
+          </button>
         </div>
         <p className="library-sub">Your private e-reader — everything stays on this device.</p>
 
@@ -207,6 +210,9 @@ export function LibraryPage({ onOpenBook }: { onOpenBook: (id: string) => void }
             <p>Import a PDF or EPUB from Files. It gets rebuilt into comfortable, reflowable pages — like a real e-reader.</p>
             <button className="btn-primary" onClick={() => fileRef.current?.click()}>
               <IconPlus size={18} /> Import your first book
+            </button>
+            <button className="btn-quiet" style={{ marginTop: 10 }} onClick={onOpenDiscover}>
+              <IconDiscover size={16} /> Browse free ebooks
             </button>
             <div className="privacy-note">
               PDFs with scanned pages or complex layouts may read better in Original PDF mode.<br />

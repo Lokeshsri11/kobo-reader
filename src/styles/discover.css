@@ -1,0 +1,77 @@
+/* ---------- discover (book catalogs) ---------- */
+.discover { max-width: 720px; margin: 0 auto; padding: 0 18px calc(var(--safe-bottom) + 28px); }
+.discover-head { display: flex; align-items: center; gap: 4px; padding: calc(var(--safe-top) + 14px) 0 0; }
+.discover-head .wordmark { flex: 1; margin: 0; }
+.discover-btn { width: 38px; height: 38px; }
+.discover-search { margin-top: 14px; }
+.discover-filters { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 16px; }
+.discover-filters .seg-row { flex: 1; }
+.discover-filters .seg-row button { font-size: 12px; padding: 9px 0; white-space: nowrap; }
+@media (min-width: 560px) {
+  .discover-filters { flex-direction: row; }
+}
+
+.discover-list { display: flex; flex-direction: column; }
+
+.dc-card {
+  display: flex; gap: 14px; padding: 14px 2px;
+  border-bottom: 1px solid var(--hairline-soft);
+}
+.dc-cover {
+  width: 72px; height: 108px; flex: none;
+  border-radius: 5px; overflow: hidden; position: relative;
+  background: var(--bg-elevated);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+.dc-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.dc-cover-fallback {
+  position: absolute; inset: 0; padding: 8px 7px;
+  display: flex; align-items: flex-start;
+  font-family: Georgia, serif; font-size: 9.5px; line-height: 1.3; color: var(--ink-secondary);
+  background: linear-gradient(155deg, var(--bg-elevated), var(--bg));
+}
+.dc-cover-fallback span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+
+.dc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dc-title {
+  font-family: Georgia, serif; font-size: 15.5px; line-height: 1.32; color: var(--ink);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.dc-authors { font-size: 12.5px; color: var(--ink-secondary); margin-top: 2px; }
+.dc-desc {
+  font-size: 12.5px; line-height: 1.45; color: var(--ink-secondary); margin-top: 6px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.dc-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.dc-badge {
+  font-size: 10px; letter-spacing: 0.3px; padding: 2.5px 8px; border-radius: 999px;
+  border: 1px solid var(--hairline-soft); color: var(--ink-faint); white-space: nowrap;
+}
+.dc-badge-format { color: var(--ink-secondary); border-color: var(--hairline); text-transform: uppercase; }
+.dc-badge-free { color: #3f7d54; border-color: rgba(63, 125, 84, 0.35); background: rgba(96, 190, 130, 0.12); }
+.dc-badge-borrow { color: #a07a2c; border-color: rgba(160, 122, 44, 0.35); background: rgba(222, 176, 62, 0.12); }
+.dc-badge-license { font-style: italic; }
+
+.dc-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.dc-add {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12.5px; font-weight: 600; padding: 8px 14px; border-radius: 10px;
+  text-decoration: none;
+}
+a.dc-add { color: var(--ink-secondary); border: 1px solid var(--hairline); }
+.dc-note { font-size: 12px; color: var(--ink-faint); }
+.dc-note-error { color: #c25e52; }
+.dc-progress {
+  flex: 1; max-width: 180px; height: 4px; border-radius: 2px;
+  background: var(--hairline-soft); overflow: hidden;
+}
+.dc-progress i { display: block; height: 100%; background: var(--ink); transition: width 0.2s ease; }
+
+/* skeleton cards while searching */
+.dc-skeleton { height: 136px; border-bottom-color: transparent; }
+.dc-skeleton::before {
+  content: ''; display: block; width: 72px; height: 108px; flex: none; border-radius: 5px;
+  background: linear-gradient(90deg, var(--hairline-soft) 25%, var(--press) 50%, var(--hairline-soft) 75%);
+  background-size: 200% 100%; animation: dcShimmer 1.2s infinite;
+}
+@keyframes dcShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
